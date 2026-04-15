@@ -46,7 +46,7 @@ function initials(str) {
 
 export default function Sidebar({ mobile = false, onClose }) {
   const navigate         = useNavigate()
-  const { user, role, clearAuth } = useAuthStore()
+  const { user, profile, role, clearAuth } = useAuthStore()
 
   async function handleLogout() {
     await supabase.auth.signOut()
@@ -59,11 +59,14 @@ export default function Sidebar({ mobile = false, onClose }) {
     items: group.items.filter((item) => item.roles.includes(role)),
   })).filter((group) => group.items.length > 0)
 
-  const displayName = user?.user_metadata?.full_name
-    || user?.email?.split('@')[0]
-    || 'User'
-  const displayRole  = ROLE_LABELS[role] ?? role ?? 'User'
-  const avatarText   = initials(displayName)
+  const displayName = profile?.full_name || user?.email?.split('@')[0] || 'User'
+  const displayRole = ROLE_LABELS[role] ?? role ?? 'User'
+  const avatarText  = (displayName || '')
+    .split(' ')
+    .slice(0, 2)
+    .map(w => w[0])
+    .join('')
+    .toUpperCase()
 
   return (
     <aside className="flex flex-col h-full w-64 select-none" style={{ background: '#0F172A' }}>

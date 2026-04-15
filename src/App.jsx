@@ -3,6 +3,7 @@ import { Routes, Route, Navigate } from 'react-router-dom'
 import { supabase } from './lib/supabase'
 import { useAuthStore } from './stores/authStore'
 import Layout from './components/Layout'
+import ProtectedRoute from './components/ProtectedRoute'
 import SignIn from './pages/SignIn'
 import Dashboard from './pages/Dashboard'
 import Employees from './pages/Employees'
@@ -27,7 +28,6 @@ export default function App() {
   const { setUser, setProfile, setRole, setLoading, clearAuth } = useAuthStore()
 
   useEffect(() => {
-    // Check for existing session on mount
     supabase.auth.getSession().then(async ({ data: { session } }) => {
       if (session?.user) {
         setUser(session.user)
@@ -36,7 +36,6 @@ export default function App() {
       setLoading(false)
     })
 
-    // Listen for sign-in / sign-out events
     const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
       if (session?.user) {
         setUser(session.user)
@@ -55,14 +54,35 @@ export default function App() {
       <Route path="/signin" element={<SignIn />} />
 
       <Route element={<Layout />}>
+        {/* All authenticated users */}
         <Route path="/dashboard" element={<Dashboard />} />
-        <Route path="/employees" element={<Employees />} />
+
+        {/* HR Admin + Super Admin only */}
+        <Route element={<ProtectedRoute allowedRoles={['super_admin', 'hr_admin']} />}>
+          <Route path="/employees" element={<Employees />} />
+        </Route>
+
+        {/* All roles — content differs inside each page */}
         <Route path="/attendance" element={<Attendance />} />
         <Route path="/leave" element={<Leave />} />
-        <Route path="/payroll" element={<Payroll />} />
+
+        {/* Payroll — super_admin + payroll_admin only */}
+        <Route element={<ProtectedRoute allowedRoles={['super_admin', 'payroll_admin']} />}>
+          <Route path="/payroll" element={<Payroll />} />
+        </Route>
+
+        {/* Documents — all roles */}
         <Route path="/documents" element={<Documents />} />
-        <Route path="/reports" element={<Reports />} />
-        <Route path="/settings" element={<Settings />} />
+
+        {/* Reports — super_admin, hr_admin, payroll_admin */}
+        <Route element={<ProtectedRoute allowedRoles={['super_admin', 'hr_admin', 'payroll_admin']} />}>
+          <Route path="/reports" element={<Reports />} />
+        </Route>
+
+        {/* Settings — super_admin only */}
+        <Route element={<ProtectedRoute allowedRoles={['super_admin']} />}>
+          <Route path="/settings" element={<Settings />} />
+        </Route>
       </Route>
 
       <Route path="*" element={<Navigate to="/signin" replace />} />

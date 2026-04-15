@@ -3,8 +3,12 @@ import {
   Building2, Users, CalendarDays, Wallet, Bell,
   Save, Plus, Trash2, Edit2, X, Check,
   Mail, Shield, ToggleLeft, ToggleRight, ChevronRight,
-  Globe, Clock, IndianRupee,
+  Globe, Clock, IndianRupee, Loader2, AlertCircle,
 } from 'lucide-react'
+import {
+  useUsers, useInviteUser, useUpdateUserRole,
+  useToggleUserStatus, useDeleteUser,
+} from '../hooks/useUsers'
 
 // ─── Shared input styles ──────────────────────────────────────────────────────
 
@@ -153,143 +157,232 @@ const ROLE_COLORS = {
   employee:      'bg-gray-100 text-gray-600',
 }
 
-const SEED_USERS = [
-  { id: 1, name: 'Dev Admin',      email: 'admin@careermap.in',       role: 'super_admin',   status: 'active', last_login: '28 Mar 2026' },
-  { id: 2, name: 'Anita Rao',      email: 'anita.rao@careermap.in',   role: 'hr_admin',      status: 'active', last_login: '27 Mar 2026' },
-  { id: 3, name: 'Vikram Singh',   email: 'vikram.singh@careermap.in',role: 'payroll_admin', status: 'active', last_login: '26 Mar 2026' },
-  { id: 4, name: 'Karthik Iyer',   email: 'karthik.iyer@careermap.in',role: 'manager',       status: 'active', last_login: '28 Mar 2026' },
-  { id: 5, name: 'Priya Sharma',   email: 'priya.sharma@careermap.in',role: 'employee',      status: 'active', last_login: '28 Mar 2026' },
-  { id: 6, name: 'Sunita Patel',   email: 'sunita.patel@careermap.in',role: 'employee',      status: 'inactive', last_login: '10 Mar 2026' },
-]
-
 function UsersSettings() {
-  const [users, setUsers]       = useState(SEED_USERS)
-  const [inviteEmail, setInvite] = useState('')
-  const [inviteRole, setInvRole] = useState('employee')
-  const [editId, setEditId]     = useState(null)
+  const [inviteEmail, setInviteEmail] = useState('')
+  const [inviteFullName, setInviteFullName] = useState('')
+  const [inviteRole, setInviteRole] = useState('employee')
+  const [editId, setEditId] = useState(null)
   const [editRole, setEditRole] = useState('')
+  const [inviteError, setInviteError] = useState(null)
+  const [inviteSuccess, setInviteSuccess] = useState(null)
 
-  function handleInvite(e) {
+  const { data: users = [], isLoading, isError } = useUsers()
+  const inviteUser = useInviteUser()
+  const updateRole = useUpdateUserRole()
+  const toggleStatus = useToggleUserStatus()
+  const deleteUser = useDeleteUser()
+
+  async function handleInvite(e) {
     e.preventDefault()
-    if (!inviteEmail.trim()) return
-    const newUser = {
-      id: Date.now(), name: inviteEmail.split('@')[0], email: inviteEmail,
-      role: inviteRole, status: 'invited', last_login: '—',
+    setInviteError(null)
+    setInviteSuccess(null)
+    try {
+      await inviteUser.mutateAsync({ email: inviteEmail, full_name: inviteFullName, role: inviteRole })
+      setInviteSuccess(`Invite sent to ${inviteEmail}`)
+      setInviteEmail('')
+      setInviteFullName('')
+    } catch (err) {
+      setInviteError(err.message)
     }
-    setUsers((u) => [...u, newUser])
-    setInvite('')
   }
 
   function startEdit(user) { setEditId(user.id); setEditRole(user.role) }
 
-  function saveEdit(id) {
-    setUsers((u) => u.map((usr) => usr.id === id ? { ...usr, role: editRole } : usr))
-    setEditId(null)
+  async function saveEdit(userId) {
+    try {
+      await updateRole.mutateAsync({ user_id: userId, role: editRole })
+      setEditId(null)
+    } catch (err) {
+      console.error(err)
+    }
   }
 
-  function toggleStatus(id) {
-    setUsers((u) => u.map((usr) => usr.id === id
-      ? { ...usr, status: usr.status === 'active' ? 'inactive' : 'active' }
-      : usr))
+  async function handleToggleStatus(user) {
+    try {
+      await toggleStatus.mutateAsync({ user_id: user.id, currentStatus: user.status })
+    } catch (err) {
+      console.error(err)
+    }
   }
 
-  function removeUser(id) { setUsers((u) => u.filter((usr) => usr.id !== id)) }
+  async function handleDelete(userId) {
+    if (!window.confirm('Remove this user? They will lose all access immediately.')) return
+    try {
+      await deleteUser.mutateAsync({ user_id: userId })
+    } catch (err) {
+      console.error(err)
+    }
+  }
 
-  const initials = (name) => name.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase()
+  const initials = (name) => (name || '?').split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase()
 
   return (
     <div className="space-y-6">
 
       {/* Invite */}
-      <Section title="Invite User" desc="Send an invite link to a new team member.">
-        <form onSubmit={handleInvite} className="flex gap-3 flex-wrap">
-          <input type="email" required placeholder="colleague@careermap.in" value={inviteEmail}
-            onChange={(e) => setInvite(e.target.value)}
-            className={`${inpSm} flex-1 min-w-48`} />
-          <select value={inviteRole} onChange={(e) => setInvRole(e.target.value)} className={`${inpSm} bg-white`}>
-            {ROLES.map((r) => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
-          </select>
-          <button type="submit"
-            className="flex items-center gap-2 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium transition-colors">
-            <Mail className="w-4 h-4" /> Send Invite
-          </button>
+      <Section title="Invite User" desc="Send an invite link to a new team member. They'll receive an email to set their password.">
+        <form onSubmit={handleInvite} className="space-y-3">
+          <div className="flex gap-3 flex-wrap">
+            <input
+              type="text"
+              placeholder="Full name"
+              value={inviteFullName}
+              onChange={(e) => setInviteFullName(e.target.value)}
+              className={`${inpSm} flex-1 min-w-40`}
+            />
+            <input
+              type="email"
+              required
+              placeholder="colleague@careermap.in"
+              value={inviteEmail}
+              onChange={(e) => setInviteEmail(e.target.value)}
+              className={`${inpSm} flex-1 min-w-48`}
+            />
+            <select
+              value={inviteRole}
+              onChange={(e) => setInviteRole(e.target.value)}
+              className={`${inpSm} bg-white`}
+            >
+              {ROLES.map((r) => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
+            </select>
+            <button
+              type="submit"
+              disabled={inviteUser.isPending}
+              className="flex items-center gap-2 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-sm font-medium transition-colors"
+            >
+              {inviteUser.isPending
+                ? <Loader2 className="w-4 h-4 animate-spin" />
+                : <Mail className="w-4 h-4" />}
+              Send Invite
+            </button>
+          </div>
+
+          {inviteError && (
+            <div className="flex items-center gap-2 text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              {inviteError}
+            </div>
+          )}
+          {inviteSuccess && (
+            <div className="flex items-center gap-2 text-sm text-green-700 bg-green-50 border border-green-200 rounded-lg px-3 py-2">
+              <Check className="w-4 h-4 shrink-0" />
+              {inviteSuccess}
+            </div>
+          )}
         </form>
       </Section>
 
       {/* User list */}
-      <Section title="Manage Users" desc={`${users.length} users in your organisation.`}>
-        <div className="border border-gray-200 rounded-xl overflow-hidden">
-          <table className="w-full">
-            <thead>
-              <tr className="bg-gray-50 border-b border-gray-200">
-                {['User', 'Role', 'Last Login', 'Status', 'Actions'].map((h) => (
-                  <th key={h} className="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">{h}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {users.map((user) => (
-                <tr key={user.id} className="border-b border-gray-100 hover:bg-gray-50 transition-colors">
-                  <td className="px-4 py-3.5">
-                    <div className="flex items-center gap-3">
-                      <div className="w-8 h-8 rounded-full bg-blue-100 flex items-center justify-center shrink-0">
-                        <span className="text-blue-700 text-xs font-semibold">{initials(user.name)}</span>
-                      </div>
-                      <div>
-                        <p className="text-sm font-medium text-gray-900">{user.name}</p>
-                        <p className="text-xs text-gray-400">{user.email}</p>
-                      </div>
-                    </div>
-                  </td>
-                  <td className="px-4 py-3.5">
-                    {editId === user.id ? (
-                      <div className="flex items-center gap-2">
-                        <select value={editRole} onChange={(e) => setEditRole(e.target.value)}
-                          className={`${inpSm} py-1 bg-white text-xs`}>
-                          {ROLES.map((r) => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
-                        </select>
-                        <button onClick={() => saveEdit(user.id)} className="p-1 rounded bg-green-100 text-green-600 hover:bg-green-200 transition-colors"><Check className="w-3.5 h-3.5" /></button>
-                        <button onClick={() => setEditId(null)} className="p-1 rounded bg-gray-100 text-gray-500 hover:bg-gray-200 transition-colors"><X className="w-3.5 h-3.5" /></button>
-                      </div>
-                    ) : (
-                      <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${ROLE_COLORS[user.role]}`}>
-                        {ROLE_LABELS[user.role]}
-                      </span>
-                    )}
-                  </td>
-                  <td className="px-4 py-3.5 text-sm text-gray-500">{user.last_login}</td>
-                  <td className="px-4 py-3.5">
-                    {user.status === 'invited'
-                      ? <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-700">Invited</span>
-                      : <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium
-                          ${user.status === 'active' ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}`}>
-                          {user.status}
-                        </span>
-                    }
-                  </td>
-                  <td className="px-4 py-3.5">
-                    <div className="flex items-center gap-1">
-                      <button onClick={() => startEdit(user)} className="p-1.5 rounded-lg hover:bg-blue-50 text-gray-400 hover:text-blue-600 transition-colors" title="Edit role">
-                        <Edit2 className="w-3.5 h-3.5" />
-                      </button>
-                      {user.status !== 'invited' && (
-                        <button onClick={() => toggleStatus(user.id)}
-                          className={`p-1.5 rounded-lg transition-colors text-gray-400
-                            ${user.status === 'active' ? 'hover:bg-amber-50 hover:text-amber-600' : 'hover:bg-green-50 hover:text-green-600'}`}
-                          title={user.status === 'active' ? 'Deactivate' : 'Activate'}>
-                          {user.status === 'active' ? <ToggleRight className="w-4 h-4" /> : <ToggleLeft className="w-4 h-4" />}
-                        </button>
-                      )}
-                      <button onClick={() => removeUser(user.id)} className="p-1.5 rounded-lg hover:bg-red-50 text-gray-400 hover:text-red-500 transition-colors" title="Remove">
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </td>
+      <Section
+        title="Manage Users"
+        desc={isLoading ? 'Loading…' : `${users.length} user${users.length !== 1 ? 's' : ''} in your organisation.`}
+      >
+        {isLoading ? (
+          <div className="flex items-center justify-center py-12 text-gray-400">
+            <Loader2 className="w-6 h-6 animate-spin mr-2" /> Loading users…
+          </div>
+        ) : isError ? (
+          <div className="flex items-center gap-2 text-sm text-red-600 bg-red-50 rounded-lg px-4 py-3">
+            <AlertCircle className="w-4 h-4" /> Failed to load users.
+          </div>
+        ) : (
+          <div className="border border-gray-200 rounded-xl overflow-hidden">
+            <table className="w-full">
+              <thead>
+                <tr className="bg-gray-50 border-b border-gray-200">
+                  {['User', 'Role', 'Status', 'Actions'].map((h) => (
+                    <th key={h} className="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">{h}</th>
+                  ))}
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {users.map((user) => (
+                  <tr key={user.id} className="border-b border-gray-100 last:border-0 hover:bg-gray-50 transition-colors">
+                    <td className="px-4 py-3.5">
+                      <div className="flex items-center gap-3">
+                        <div className="w-8 h-8 rounded-full bg-blue-100 flex items-center justify-center shrink-0">
+                          <span className="text-blue-700 text-xs font-semibold">{initials(user.full_name)}</span>
+                        </div>
+                        <div>
+                          <p className="text-sm font-medium text-gray-900">{user.full_name || '—'}</p>
+                        </div>
+                      </div>
+                    </td>
+
+                    <td className="px-4 py-3.5">
+                      {editId === user.id ? (
+                        <div className="flex items-center gap-2">
+                          <select
+                            value={editRole}
+                            onChange={(e) => setEditRole(e.target.value)}
+                            className={`${inpSm} py-1 bg-white text-xs`}
+                          >
+                            {ROLES.map((r) => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
+                          </select>
+                          <button
+                            onClick={() => saveEdit(user.id)}
+                            disabled={updateRole.isPending}
+                            className="p-1 rounded bg-green-100 text-green-600 hover:bg-green-200 transition-colors"
+                          >
+                            {updateRole.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+                          </button>
+                          <button onClick={() => setEditId(null)} className="p-1 rounded bg-gray-100 text-gray-500 hover:bg-gray-200 transition-colors">
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ) : (
+                        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${ROLE_COLORS[user.role] ?? 'bg-gray-100 text-gray-600'}`}>
+                          {ROLE_LABELS[user.role] ?? user.role}
+                        </span>
+                      )}
+                    </td>
+
+                    <td className="px-4 py-3.5">
+                      {user.status === 'invited'
+                        ? <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-700">Invited</span>
+                        : <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium
+                            ${user.status === 'active' ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}`}>
+                            {user.status ?? 'active'}
+                          </span>
+                      }
+                    </td>
+
+                    <td className="px-4 py-3.5">
+                      <div className="flex items-center gap-1">
+                        <button
+                          onClick={() => startEdit(user)}
+                          className="p-1.5 rounded-lg hover:bg-blue-50 text-gray-400 hover:text-blue-600 transition-colors"
+                          title="Edit role"
+                        >
+                          <Edit2 className="w-3.5 h-3.5" />
+                        </button>
+                        {user.status !== 'invited' && (
+                          <button
+                            onClick={() => handleToggleStatus(user)}
+                            disabled={toggleStatus.isPending}
+                            className={`p-1.5 rounded-lg transition-colors text-gray-400
+                              ${user.status === 'active' ? 'hover:bg-amber-50 hover:text-amber-600' : 'hover:bg-green-50 hover:text-green-600'}`}
+                            title={user.status === 'active' ? 'Deactivate' : 'Activate'}
+                          >
+                            {user.status === 'active' ? <ToggleRight className="w-4 h-4" /> : <ToggleLeft className="w-4 h-4" />}
+                          </button>
+                        )}
+                        <button
+                          onClick={() => handleDelete(user.id)}
+                          disabled={deleteUser.isPending}
+                          className="p-1.5 rounded-lg hover:bg-red-50 text-gray-400 hover:text-red-500 transition-colors"
+                          title="Remove user"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </Section>
     </div>
   )

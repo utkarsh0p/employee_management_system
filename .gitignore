@@ -31,3 +31,6 @@ Thumbs.db
 # Vite
 *.local
 .playwright-mcp/
+
+# MCP config (contains secrets)
+.mcp.json

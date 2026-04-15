@@ -11,15 +11,19 @@ const ROLE_LABELS = {
 }
 
 export default function TopBar({ title, onMenuClick }) {
-  const { user, role } = useAuthStore()
+  const { user, profile, role } = useAuthStore()
   const [dropdownOpen, setDropdownOpen] = useState(false)
 
-  const initials = user?.email
-    ? user.email.slice(0, 2).toUpperCase()
-    : 'U'
-
+  const displayName = profile?.full_name || user?.email?.split('@')[0] || 'User'
   const displayEmail = user?.email ?? ''
   const displayRole = ROLE_LABELS[role] ?? role ?? 'User'
+
+  const initials = displayName
+    .split(' ')
+    .slice(0, 2)
+    .map(w => w[0])
+    .join('')
+    .toUpperCase()
 
   return (
     <header className="h-16 bg-white border-b border-gray-200 flex items-center px-6 gap-4 shrink-0">
@@ -54,7 +58,7 @@ export default function TopBar({ title, onMenuClick }) {
               <span className="text-white text-xs font-semibold">{initials}</span>
             </div>
             <div className="hidden sm:block text-left">
-              <p className="text-sm font-medium text-gray-900 leading-none">{displayEmail.split('@')[0]}</p>
+              <p className="text-sm font-medium text-gray-900 leading-none">{displayName}</p>
               <p className="text-xs text-gray-500 mt-0.5">{displayRole}</p>
             </div>
             <ChevronDown className="w-4 h-4 text-gray-400 hidden sm:block" />

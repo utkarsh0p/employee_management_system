@@ -6,7 +6,7 @@
         "-y",
         "@supabase/mcp-server-supabase@latest",
         "--access-token",
-        "sbp_3f3e120022effa0a7858f063740c2b8e84259959",
+        "sbp_1764754dc348be867a63830d321845a8b3881b3b",
         "--project-ref",
         "oacwnharknbmcuxlytli"
       ]

@@ -145,10 +145,22 @@ Order of implementation (easiest → complex):
 | Employees | `useEmployees()`, `useCreateEmployee()`, `useUpdateEmployee()` | ✅ Done — CRUD on `profiles`, RPC for auth user creation |
 | Attendance | `useAttendance(date)`, `useMarkAttendance()` | ✅ Hook created, page pending |
 | Leave | `useLeaveRequests()`, `useApplyLeave()`, `useUpdateLeaveStatus()` | ✅ Done — all wired to Supabase |
-| Dashboard | `useDashboardStats()` | 🔜 Pending |
+| Dashboard | `useDashboardStats()` | ✅ Done — real stats, weekly attendance, dept donut, pending approvals with approve/reject, recent joiners |
 | Payroll | `usePayrollRun()`, `usePayslips()`, `useSalaryStructures()` | ✅ Hooks created, page pending |
 | Documents | `useDocuments()`, `useUploadDocument()` | 🔜 Pending |
 | Reports | Reuse existing query hooks | 🔜 Pending |
+
+### Step 3b — User Management (Super Admin UI) ✅ Code done, deploy pending
+Super Admin can invite users, assign roles, toggle status, and delete — all from Settings → Users & Roles. No DB access needed by client.
+
+| File | Status | Notes |
+|---|---|---|
+| `supabase/functions/invite-user/index.ts` | ✅ Written, 🔜 Deploy pending | Calls `auth.admin.inviteUserByEmail`, upserts profile with role. Sends email invite automatically. |
+| `supabase/functions/manage-user/index.ts` | ✅ Written, 🔜 Deploy pending | Actions: `update_role`, `toggle_status`, `delete_user`. All gated to super_admin. |
+| `src/hooks/useUsers.js` | ✅ Done | `useUsers`, `useInviteUser`, `useUpdateUserRole`, `useToggleUserStatus`, `useDeleteUser` |
+| `src/pages/Settings.jsx` — `UsersSettings` | ✅ Done | Wired to real hooks. Invite form with error/success feedback. Loading states. Confirmation on delete. |
+
+**To deploy edge functions:** Update `.mcp.json` with new Supabase PAT → restart Claude Code → re-run deploy.
 
 ### Step 4 — Supabase Storage
 - [ ] Create bucket `employee-documents` (private)
